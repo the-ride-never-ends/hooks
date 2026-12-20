@@ -4,7 +4,7 @@ Run Python checks for files edited with Claude Code or Codex. The Stop hook
 checks the successful edits recorded in the current turn. A read-only turn
 starts no check tools.
 
-Last Updated: 2026-12-19T18:26:50-08:00
+Last Updated: 2026-12-19T18:59:22-08:00
 
 ## Installation
 
@@ -29,7 +29,14 @@ current Poetry project. It runs edited pytest files and selects related
 `test_*.py` and `*_test.py` files by module name, direct imports, and public
 package exports. A change to `conftest.py` selects tests in its directory
 and below it. A test can also match a fixture filename or a feature marker.
-Project pytest options still apply. A failed check blocks each Stop attempt.
+Project pytest options still apply. If pytest selects no tests, the hook
+accepts exit code 5.
+
+`check.sh` gives feedback after each edit. Only `tests.sh` runs at Stop.
+Codex can show a final answer before the Stop checks finish.
+If a selected check fails, the Stop hook writes a reason to standard error
+and exits with code 2. Codex needs both to continue the turn. The hook
+checks the edits again on the next Stop attempt.
 
 The hook uses the edit events in the transcript. Shell writes without an
 edit event and dependencies loaded at runtime can escape selection.
@@ -51,7 +58,9 @@ tail -F ~/.claude/hooks/logs/{check,tests}.log
 `check.log` records file-edit checks. `tests.log` records Stop checks.
 Each entry includes the time, process ID, and elapsed seconds. The hooks
 record each check command before it starts and its status when it ends.
-Command output goes to the existing hook output.
+Use the last `finish` entry in `tests.log` to check the Stop decision.
+Status 0 permits the turn to end. Status 2 requests more work. The hook
+sends the reason to the model.
 
 Each log holds up to 1 MB (1,000,000 bytes). If the next entry would exceed
 the limit, the hook clears that file and writes the new entry. Git ignores
