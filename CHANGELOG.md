@@ -2,9 +2,16 @@
 
 Changes are grouped by type and Git commit, newest first.
 
-Last Updated: 2026-12-19T19:00:26-08:00
+Last Updated: 2026-12-19T19:10:52-08:00
 
 ## Unreleased
+
+## 4922a3c · 2026-12-19
+
+### Added
+
+- After three consecutive Stop failures, the model gets one final response
+  to explain the failure. The hook then lets the turn end.
 
 ## c34f75b · 2026-12-19
 
