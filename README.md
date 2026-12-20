@@ -4,7 +4,7 @@ Run Python checks for files edited with Claude Code or Codex. The Stop hook
 checks the successful edits recorded in the current turn. A read-only turn
 starts no check tools.
 
-Last Updated: 2026-12-19T19:09:08-08:00
+Last Updated: 2026-12-20T15:53:53-08:00
 
 ## Installation
 
@@ -56,6 +56,27 @@ For a directory outside a Poetry project, the hook exits with status zero.
 printf '%s\n' '{"cwd":"/"}' | bash ./tests.sh && echo "Stop hook passed"
 ```
 
+## Experimental Entanglement check
+
+`entanglement.sh` is a separate Stop hook. It is not enabled. To try it,
+put Git and Entanglement 1.1.0 on the command path. Run this command
+from the Git worktree you want to check.
+
+```bash
+jq -n --arg cwd "$PWD" '{cwd: $cwd}' | bash ~/.claude/hooks/entanglement.sh
+```
+
+The hook checks the current contents of staged, unstaged, and untracked
+files across the worktree. It skips deleted files, ignored untracked files,
+symbolic links, submodules, and file types that Entanglement cannot read.
+For each file with a score of 20 or lower, the hook writes the repository
+path and score to standard error. It then exits with code 2. It does not
+round scores or use function scores.
+An analysis error also blocks the stop and identifies the file.
+
+Stop events use the same three-failure limit as `tests.sh`. Each hook has
+its own count. The experimental hook writes to `logs/entanglement.log`.
+
 ## Runtime logs
 
 Follow both hooks while they run.
@@ -83,6 +104,7 @@ command substitutes, so they do not need a Poetry environment.
 ```bash
 bash tests/stop.sh
 bash tests/logging.sh
+bash tests/entanglement.sh
 ```
 
 ## License
