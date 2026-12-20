@@ -5,20 +5,25 @@ trap 'exit 2' ERR
 exec 1>&2
 
 hooks=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+source "$hooks/logging.sh"
+log_path=$hooks/logs/tests.log
+scratch=
+trap 'log_event "finish status=$?"; if [[ -n $scratch ]]; then rm -rf -- "$scratch"; fi' EXIT
+log_event start
 input=$(cat)
 cwd=$(jq -er '.cwd | strings | select(length > 0)' <<< "$input")
 cd -- "$cwd"
 cwd=$(pwd -P)
 while [[ ! -f pyproject.toml ]]; do
-  [[ $PWD == / ]] && exit 0
+  if [[ $PWD == / ]]; then log_event "skip: no Python project"; exit 0; fi
   cd ..
 done
 root=$PWD
+log_event "read edits for $(printf '%q' "$root")"
 transcript=$(jq -er '.transcript_path | strings | select(length > 0)' <<< "$input")
 [[ $transcript == /* ]] || transcript=$cwd/$transcript
 turn=$(jq -r '.turn_id // ""' <<< "$input")
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
 # tac can receive SIGPIPE when jq finds the start of the turn.
 jq -nj --arg turn "$turn" -f "$hooks/turn.jq" < <(tac -- "$transcript") > "$scratch/paths"
 
@@ -29,7 +34,7 @@ while IFS= read -r -d '' path; do
   [[ $path == "$root"/* ]] || continue
   changed["${path#"$root"/}"]=1
 done < "$scratch/paths"
-(( ${#changed[@]} )) || exit 0
+if (( ! ${#changed[@]} )); then log_event "skip: no recorded project edits"; exit 0; fi
 
 : > "$scratch/modules"
 
@@ -70,7 +75,7 @@ for path in "${!changed[@]}"; do
 done
 
 if (( ${#checks[@]} )); then
-  ruff check -- "${!checks[@]}"
+  run_check ruff check -- "${!checks[@]}"
 fi
 
 if [[ -s $scratch/modules ]] || (( ${#literals[@]} )); then
@@ -97,13 +102,14 @@ if [[ -s $scratch/modules ]] || (( ${#literals[@]} )); then
   fi
 fi
 
+log_event "selected python_files=${#checks[@]} test_files=${#tests[@]}"
 (( ${#checks[@]} || ${#tests[@]} )) || exit 0
-python=$(poetry env info --executable)
+python=$(run_check poetry env info --executable)
 [[ -x $python ]] || { echo "No Poetry environment in $PWD. Run poetry install."; exit 2; }
 if (( ${#checks[@]} )); then
-  mypy --python-executable "$python" -- "${!checks[@]}"
+  run_check mypy --python-executable "$python" -- "${!checks[@]}"
 fi
 if (( ${#tests[@]} )); then
   # Pytest returns 5 when the project markers deselect all selected tests.
-  "$python" -m pytest -q -x -- "${!tests[@]}" || { result=$?; [[ $result == 5 ]] || exit 2; }
+  run_check "$python" -m pytest -q -x -- "${!tests[@]}" || { result=$?; [[ $result == 5 ]] || exit 2; }
 fi

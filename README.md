@@ -4,13 +4,14 @@ Run Python checks for files edited with Claude Code or Codex. The Stop hook
 checks the successful edits recorded in the current turn. A read-only turn
 starts no check tools.
 
-Last Updated: 2026-12-19T18:20:32-08:00
+Last Updated: 2026-12-19T18:26:50-08:00
 
 ## Installation
 
 Use Linux or WSL with Bash 4.4 or later, GNU coreutils, GNU awk, GNU xargs,
-jq 1.6 or later, and ripgrep. Install Ruff, mypy, and Poetry on the command
-path. Install the project's pytest dependencies in its Poetry environment.
+jq 1.6 or later, ripgrep, and `flock` from util-linux. Install Ruff, mypy,
+and Poetry on the command path. Install the project's pytest dependencies
+in its Poetry environment.
 
 ```bash
 git clone https://github.com/the-ride-never-ends/hooks.git ~/.claude/hooks
@@ -39,6 +40,23 @@ For a directory outside a Poetry project, the hook exits with status zero.
 printf '%s\n' '{"cwd":"/"}' | bash ./tests.sh && echo "Stop hook passed"
 ```
 
+## Runtime logs
+
+Follow both hooks while they run.
+
+```bash
+tail -F ~/.claude/hooks/logs/{check,tests}.log
+```
+
+`check.log` records file-edit checks. `tests.log` records Stop checks.
+Each entry includes the time, process ID, and elapsed seconds. The hooks
+record each check command before it starts and its status when it ends.
+Command output goes to the existing hook output.
+
+Each log holds up to 1 MB (1,000,000 bytes). If the next entry would exceed
+the limit, the hook clears that file and writes the new entry. Git ignores
+the log directory.
+
 ## Tests
 
 Run the offline checks from the repository root. These checks use local
@@ -46,6 +64,7 @@ command substitutes, so they do not need a Poetry environment.
 
 ```bash
 bash tests/stop.sh
+bash tests/logging.sh
 ```
 
 ## License

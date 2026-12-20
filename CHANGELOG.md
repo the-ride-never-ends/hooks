@@ -2,9 +2,13 @@
 
 Changes are grouped by type and Git commit, newest first.
 
-Last Updated: 2026-12-19T18:22:21-08:00
+Last Updated: 2026-12-19T18:26:50-08:00
 
 ## Unreleased
+
+### Added
+
+- Both hooks write a runtime log. Each log has a 1 MB limit and is ignored by Git.
 
 ## eb4a2af · 2026-12-19
 
