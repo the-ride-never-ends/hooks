@@ -34,8 +34,8 @@ CHECK
 chmod +x bin/check
 for name in ruff poetry mypy python; do ln -s check "bin/$name"; done
 
-codex='{"cwd":".","transcript_path":"events","turn_id":"now"}'
-claude='{"cwd":".","transcript_path":"events"}'
+codex='{"cwd":".","transcript_path":"events","session_id":"one","turn_id":"now","stop_hook_active":false}'
+claude='{"cwd":".","transcript_path":"events","session_id":"two","stop_hook_active":false}'
 export TRACE="$tmp/hooks/logs/tests.log"
 cat > events <<'JSON'
 {"type":"event_msg","payload":{"type":"task_started","turn_id":"old"}}
@@ -73,6 +73,29 @@ expect_block python "$codex" pytest
 expect_block '' '{"cwd":"."}' transcript
 expect_block '' '{}' directory
 
+# GIVEN two failed stops, WHEN a third check fails, THEN request a short report.
+retry=$(jq '.stop_hook_active = true' <<< "$codex")
+other=$(jq '.session_id = "other"' <<< "$codex")
+expect_block ruff "$codex" "(1/3)"
+expect_block mypy "$retry" "(2/3)"
+expect_block ruff "$other" "(1/3)"
+expect_block python "$retry" "one or two sentences"
+
+# GIVEN the model's report, WHEN it stops, THEN no check runs again.
+: > "$LOG"
+FAIL=ruff "$hook" <<< "$retry"
+[[ ! -s $LOG ]] || { echo "The hook checked the report." >&2; exit 1; }
+
+# GIVEN a pending report, WHEN a new turn starts, THEN it starts at one.
+expect_block ruff "$codex" "(1/3)"
+expect_block ruff "$retry" "(2/3)"
+expect_block ruff "$retry" "one or two sentences"
+expect_block ruff "$codex" "(1/3)"
+
+# GIVEN a successful stop, WHEN checks fail again, THEN the count starts at one.
+"$hook" <<< "$retry"
+expect_block ruff "$retry" "(1/3)"
+
 cat > events <<'JSON'
 {"type":"user","message":{"content":"work"}}
 {"type":"assistant","message":{"content":[{"type":"tool_use","id":"ok","name":"Edit","input":{"file_path":"pkg/engine.py"}},{"type":"tool_use","id":"bad","name":"Write","input":{"file_path":"tests/test_unrelated.py"}}]}}
@@ -82,9 +105,10 @@ JSON
 bash "$hook" <<< "$claude"
 diff -u expected "$LOG"
 retry=$(jq '.stop_hook_active = true' <<< "$claude")
-expect_block ruff "$retry" ruff
+expect_block ruff "$claude" ruff
 expect_block mypy "$retry" mypy
-expect_block python "$retry" pytest
+expect_block python "$retry" "one or two sentences"
+FAIL=ruff "$hook" <<< "$retry"
 grep -qF ' finish status=2' "$TRACE"
 
 export TRACE="$tmp/hooks/logs/check.log"

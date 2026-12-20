@@ -4,7 +4,7 @@ Run Python checks for files edited with Claude Code or Codex. The Stop hook
 checks the successful edits recorded in the current turn. A read-only turn
 starts no check tools.
 
-Last Updated: 2026-12-19T18:59:22-08:00
+Last Updated: 2026-12-19T19:09:08-08:00
 
 ## Installation
 
@@ -35,8 +35,17 @@ accepts exit code 5.
 `check.sh` gives feedback after each edit. Only `tests.sh` runs at Stop.
 Codex can show a final answer before the Stop checks finish.
 If a selected check fails, the Stop hook writes a reason to standard error
-and exits with code 2. Codex needs both to continue the turn. The hook
-checks the edits again on the next Stop attempt.
+and exits with code 2. Codex needs both to continue the turn.
+
+The first two failures ask the model to correct the error. After three
+consecutive failures, the hook asks the model to explain the failure in
+one or two sentences and end the turn. The next Stop permits the report
+without another check. The failure can still be present.
+
+The limit applies to Stop failures in one turn, even if different checks
+fail. A successful Stop or a new turn resets the count. The hook uses
+`session_id` and `stop_hook_active` from Claude Code or Codex. It saves
+only the count in `.stop/`, with a separate file for each session.
 
 The hook uses the edit events in the transcript. Shell writes without an
 edit event and dependencies loaded at runtime can escape selection.

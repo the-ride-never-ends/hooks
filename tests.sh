@@ -3,12 +3,44 @@
 set -euo pipefail
 exec 1>&2
 
-# Codex needs a message on stderr to continue the turn after exit 2.
+attempt=1
+counter=
+
+read_attempt() {
+  local session previous
+  session=$(jq -r '.session_id // empty' <<< "$input")
+  [[ -n $session ]] || return 0
+  [[ $session =~ ^[a-zA-Z0-9_-]+$ ]] || { echo "Invalid session ID."; exit 1; }
+  counter=$hooks/.stop/$session
+  [[ -f $counter ]] || return 0
+
+  # Consume the count. Only another failure saves it again.
+  previous=$(<"$counter")
+  rm -- "$counter"
+  jq -e '.stop_hook_active == true' <<< "$input" >/dev/null || return 0
+  case $previous in
+    1|2) attempt=$((previous + 1)) ;;
+    3) log_event "allow final report after three failed stops"; exit 0 ;;
+    *) echo "Invalid Stop count."; exit 1 ;;
+  esac
+}
+
+# The third exit 2 gives the model one last response for the report.
 block() {
-  printf 'Stop check failed. %s\n' "$1" >&2
+  if [[ -n $counter ]]; then
+    mkdir -m 700 -p -- "$hooks/.stop" || exit 1
+    printf '%s\n' "$attempt" > "$counter" || exit 1
+  fi
+  printf 'Stop check failed (%d/3). %s\n' "$attempt" "$1" >&2
+  if (( attempt == 3 )); then
+    echo "Do not use tools or try another fix." >&2
+    echo "In one or two sentences, tell the user what failed and why. Then end the turn." >&2
+  else
+    echo "${2:-Correct the error before you finish.}" >&2
+  fi
   exit 2
 }
-trap 'block "Check the error at line $LINENO of tests.sh and try again."' ERR
+trap 'block "Error at line $LINENO of tests.sh."' ERR
 
 hooks=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 source "$hooks/logging.sh"
@@ -17,6 +49,7 @@ scratch=
 trap 'log_event "finish status=$?"; if [[ -n $scratch ]]; then rm -rf -- "$scratch"; fi' EXIT
 log_event start
 input=$(cat)
+read_attempt
 cwd=$(jq -er '.cwd | strings | select(length > 0)' <<< "$input") ||
   block "The event needs a working directory."
 cd -- "$cwd"
@@ -83,7 +116,7 @@ for path in "${!changed[@]}"; do
 done
 
 if (( ${#checks[@]} )); then
-  run_check ruff check -- "${!checks[@]}" || block "Fix the Ruff errors before you finish."
+  run_check ruff check -- "${!checks[@]}" || block "Ruff failed."
 fi
 
 if [[ -s $scratch/modules ]] || (( ${#literals[@]} )); then
@@ -113,13 +146,13 @@ fi
 log_event "selected python_files=${#checks[@]} test_files=${#tests[@]}"
 (( ${#checks[@]} || ${#tests[@]} )) || exit 0
 python=$(run_check poetry env info --executable) && [[ -x $python ]] ||
-  block "No Poetry environment in $PWD. Run poetry install."
+  block "No Poetry environment in $PWD." "Run poetry install."
 if (( ${#checks[@]} )); then
   run_check mypy --python-executable "$python" -- "${!checks[@]}" ||
-    block "Fix the mypy errors before you finish."
+    block "mypy failed."
 fi
 if (( ${#tests[@]} )); then
   # Pytest returns 5 when the project markers deselect all selected tests.
   run_check "$python" -m pytest -q -x -- "${!tests[@]}" || [[ $? == 5 ]] ||
-    block "Fix the pytest failure before you finish."
+    block "pytest failed."
 fi
