@@ -4,7 +4,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-cp -- "$repo"/{check.sh,tests.sh,logging.sh} "$tmp"
+cp -- "$repo"/{check.sh,tests.sh,stop.sh,logging.sh} "$tmp"
 cd "$tmp"
 event='{"cwd":"/"}'
 for hook in check tests; do

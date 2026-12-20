@@ -2,9 +2,14 @@
 
 Changes are grouped by type and Git commit, newest first.
 
-Last Updated: 2026-12-19T19:10:52-08:00
+Last Updated: 2026-12-20T15:53:53-08:00
 
 ## Unreleased
+
+### Added
+
+- The experimental Entanglement hook lists changed files with a score of
+  20 or lower. It has its own three-failure limit and is not enabled.
 
 ## 4922a3c · 2026-12-19
 

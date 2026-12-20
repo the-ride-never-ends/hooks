@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 mkdir -p bin pkg tests hooks
-cp -- "$repo"/{check.sh,tests.sh,logging.sh,turn.jq,imports.awk} hooks/
+cp -- "$repo"/{check.sh,tests.sh,stop.sh,logging.sh,turn.jq,imports.awk} hooks/
 hook=$tmp/hooks/tests.sh
 touch pyproject.toml
 printf '%s\n' 'count = 1' > pkg/engine.py
