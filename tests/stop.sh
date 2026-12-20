@@ -22,6 +22,7 @@ if [[ $name == ruff ]]; then
   grep -qF ' run ruff check ' "$TRACE" || exit 91
 fi
 if [[ $name == poetry ]]; then
+  [[ $name != "${FAIL:-}" ]] || exit 1
   printf '%s\n' "${0%/*}/python"
 else
   printf '%s' "$name" >> "$LOG"
@@ -56,6 +57,22 @@ EOF_EXPECTED
 "$hook" <<< "$codex"
 diff -u expected "$LOG"
 
+# GIVEN a silent failure, WHEN the model stops, THEN stderr gives a reason.
+expect_block() {
+  local tool=$1 event=$2 expected=$3 blocked=2 status=0 reason
+  reason=$(FAIL="$tool" "$hook" <<< "$event" 2>&1 >/dev/null) || status=$?
+  [[ $status == "$blocked" && ${reason,,} == *"$expected"* ]] || {
+    echo "Expected $blocked and $expected on stderr. Got $status and '$reason'." >&2
+    exit 1
+  }
+}
+expect_block ruff "$codex" ruff
+expect_block poetry "$codex" poetry
+expect_block mypy "$codex" mypy
+expect_block python "$codex" pytest
+expect_block '' '{"cwd":"."}' transcript
+expect_block '' '{}' directory
+
 cat > events <<'JSON'
 {"type":"user","message":{"content":"work"}}
 {"type":"assistant","message":{"content":[{"type":"tool_use","id":"ok","name":"Edit","input":{"file_path":"pkg/engine.py"}},{"type":"tool_use","id":"bad","name":"Write","input":{"file_path":"tests/test_unrelated.py"}}]}}
@@ -64,11 +81,10 @@ JSON
 : > "$LOG"
 bash "$hook" <<< "$claude"
 diff -u expected "$LOG"
-for tool in ruff mypy python; do
-  status=0
-  FAIL="$tool" "$hook" <<< "$(jq '.stop_hook_active = true' <<< "$claude")" || status=$?
-  [[ $status == 2 ]] || { echo "$tool failure returned $status on retry." >&2; exit 1; }
-done
+retry=$(jq '.stop_hook_active = true' <<< "$claude")
+expect_block ruff "$retry" ruff
+expect_block mypy "$retry" mypy
+expect_block python "$retry" pytest
 grep -qF ' finish status=2' "$TRACE"
 
 export TRACE="$tmp/hooks/logs/check.log"
