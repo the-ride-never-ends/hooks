@@ -1,1 +1,72 @@
 # Harness Hooks
+
+Run Python checks for files edited with Claude Code or Codex. The Stop hook
+checks the successful edits recorded in the current turn. A read-only turn
+starts no check tools.
+
+Last Updated: 2026-12-19T18:26:50-08:00
+
+## Installation
+
+Use Linux or WSL with Bash 4.4 or later, GNU coreutils, GNU awk, GNU xargs,
+jq 1.6 or later, ripgrep, and `flock` from util-linux. Install Ruff, mypy,
+and Poetry on the command path. Install the project's pytest dependencies
+in its Poetry environment.
+
+```bash
+git clone https://github.com/the-ride-never-ends/hooks.git ~/.claude/hooks
+```
+
+Keep the scripts and filters in the same directory. In the Claude or Codex
+hook settings, set the Stop command to the absolute path of `tests.sh`.
+The hook reads the event from standard input. It needs no credentials or
+environment variables.
+
+## Usage
+
+The Stop hook runs Ruff and mypy on existing Python files edited in the
+current Poetry project. It runs edited pytest files and selects related
+`test_*.py` and `*_test.py` files by module name, direct imports, and public
+package exports. A change to `conftest.py` selects tests in its directory
+and below it. A test can also match a fixture filename or a feature marker.
+Project pytest options still apply. A failed check blocks each Stop attempt.
+
+The hook uses the edit events in the transcript. Shell writes without an
+edit event and dependencies loaded at runtime can escape selection.
+
+For a directory outside a Poetry project, the hook exits with status zero.
+
+```bash
+printf '%s\n' '{"cwd":"/"}' | bash ./tests.sh && echo "Stop hook passed"
+```
+
+## Runtime logs
+
+Follow both hooks while they run.
+
+```bash
+tail -F ~/.claude/hooks/logs/{check,tests}.log
+```
+
+`check.log` records file-edit checks. `tests.log` records Stop checks.
+Each entry includes the time, process ID, and elapsed seconds. The hooks
+record each check command before it starts and its status when it ends.
+Command output goes to the existing hook output.
+
+Each log holds up to 1 MB (1,000,000 bytes). If the next entry would exceed
+the limit, the hook clears that file and writes the new entry. Git ignores
+the log directory.
+
+## Tests
+
+Run the offline checks from the repository root. These checks use local
+command substitutes, so they do not need a Poetry environment.
+
+```bash
+bash tests/stop.sh
+bash tests/logging.sh
+```
+
+## License
+
+[MIT License](LICENSE)

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+hooks=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P) || exit 2
+source "$hooks/logging.sh" || exit 2
+log_path=$hooks/logs/check.log
+trap 'log_event "finish status=$?"' EXIT
+log_event start
 input=$(cat)
 cd "$(jq -r .cwd <<< "$input")" || exit 2
 
@@ -8,16 +13,16 @@ check_file() {
   cd "$(dirname "$file")" || return 1
   root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
   cd "$root" || return 1
-  [ -f pyproject.toml ] || return 0
-  py=$(poetry env info --executable)
+  if [[ ! -f pyproject.toml ]]; then log_event "skip: no Python project"; return 0; fi
+  py=$(run_check poetry env info --executable)
   [ -x "$py" ] || { echo "No Poetry env in $root. Run: poetry install" >&2; return 1; }
-  if ! ruff check "$file" 1>&2; then
-    diagnostics=$(ruff check --output-format json "$file" 2>/dev/null)
+  if ! run_check ruff check "$file" 1>&2; then
+    diagnostics=$(run_check ruff check --output-format json "$file" 2>/dev/null)
     [ -n "$diagnostics" ] && jq -e 'type == "array" and length > 0 and all(.[]; .fix != null)' <<< "$diagnostics" >/dev/null 2>&1 || return 1
-    ruff check --fix "$file" 1>&2
-    ruff check "$file" 1>&2 || return 3
+    run_check ruff check --fix "$file" 1>&2
+    run_check ruff check "$file" 1>&2 || return 3
   fi
-  mypy --python-executable "$py" "$file" 1>&2 || return 1
+  run_check mypy --python-executable "$py" "$file" 1>&2 || return 1
 }
 
 # Claude Code sends tool_input.file_path; Codex sends a patch in tool_input.command
