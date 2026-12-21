@@ -20,6 +20,14 @@ cat > bin/check <<'CHECK'
 name=${0##*/}
 if [[ $name == ruff ]]; then
   grep -qF ' run ruff check ' "$TRACE" || exit 91
+  if [[ ${!#} == */locations.py ]]; then
+    case " $* " in
+      *" --output-format json "*) printf '[{"fix":{"applicability":"%s"}}]\n' "$SAFETY" ;;
+      *" --fix "*) echo "Fix failed." ;;
+      *) echo "PLC0414 in locations.py" ;;
+    esac
+    exit 1
+  fi
 fi
 if [[ $name == poetry ]]; then
   [[ $name != "${FAIL:-}" ]] || exit 1
@@ -117,8 +125,27 @@ post='{"cwd":".","tool_input":{"file_path":"edit.py"}}'
 bash hooks/check.sh <<< "$post"
 grep -qF ' done mypy status=0' "$TRACE"
 status=0
-FAIL=mypy bash hooks/check.sh <<< "$post" || status=$?
-[[ $status == 2 ]] || { echo "PostToolUse returned $status on a mypy failure." >&2; exit 1; }
+blocked=2
+expected=edit.py
+reason=$(FAIL=mypy bash hooks/check.sh <<< "$post" 2>&1) || status=$?
+[[ $status == "$blocked" && $reason == *"$expected"* ]] || {
+  echo "Expected $blocked and $expected. Got $status and '$reason'." >&2
+  exit 1
+}
 grep -qF ' done mypy status=1' "$TRACE"
 grep -qF ' finish status=2' "$TRACE"
+
+# GIVEN a lint error, WHEN a patch changes two files, THEN report both failures.
+touch locations.py
+patch='{"cwd":".","tool_input":{"command":"*** Update File: locations.py\n*** Add File: edit.py"}}'
+expect_patch() {
+  local expected=$2 status=0 reason
+  reason=$(SAFETY="$1" FAIL=mypy bash hooks/check.sh <<< "$patch" 2>&1) || status=$?
+  [[ $status == "$blocked" && $reason == "$expected"* && $reason == *edit.py* ]] || {
+    echo "Expected $blocked, $expected and edit.py. Got $status and '$reason'." >&2
+    exit 1
+  }
+}
+expect_patch unsafe PLC0414
+expect_patch safe "Fix failed."
 echo "Stop hook tests passed."

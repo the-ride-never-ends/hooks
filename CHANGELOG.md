@@ -2,9 +2,16 @@
 
 Changes are grouped by type and Git commit, newest first.
 
-Last Updated: 2026-12-20T16:06:55-08:00
+Last Updated: 2026-12-20T16:49:19-08:00
 
 ## Unreleased
+
+## 3f1e867 · 2026-12-20
+
+### Fixed
+
+- The edit hook reports unresolved Ruff errors with exit code 2 and checks
+  the rest of the patch. It omits corrected errors and success messages.
 
 ## f04f343 · 2026-12-20
 
