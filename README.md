@@ -4,7 +4,7 @@ Run Python checks for files edited with Claude Code or Codex. The Stop hook
 checks the successful edits recorded in the current turn. A read-only turn
 starts no check tools.
 
-Last Updated: 2026-12-20T15:53:53-08:00
+Last Updated: 2026-12-20T16:05:48-08:00
 
 ## Installation
 
@@ -42,10 +42,15 @@ consecutive failures, the hook asks the model to explain the failure in
 one or two sentences and end the turn. The next Stop permits the report
 without another check. The failure can still be present.
 
-The limit applies to Stop failures in one turn, even if different checks
-fail. A successful Stop or a new turn resets the count. The hook uses
-`session_id` and `stop_hook_active` from Claude Code or Codex. It saves
-only the count in `.stop/`, with a separate file for each session.
+The limit applies to failed Stop attempts in one turn. If both Stop hooks
+run, they share the limit. One or both can fail on each attempt. Each
+failure returns code 2 with its diagnostic. Only the first failure gives
+instructions to the model. The count resets when all checks pass or a new
+turn starts.
+
+Each hook runs once per Stop. The hooks use `session_id` and
+`stop_hook_active` from Claude Code or Codex. They record the attempt,
+which hooks ran, and the failure status in one file per session in `.stop/`.
 
 The hook uses the edit events in the transcript. Shell writes without an
 edit event and dependencies loaded at runtime can escape selection.
@@ -74,8 +79,8 @@ path and score to standard error. It then exits with code 2. It does not
 round scores or use function scores.
 An analysis error also blocks the stop and identifies the file.
 
-Stop events use the same three-failure limit as `tests.sh`. Each hook has
-its own count. The experimental hook writes to `logs/entanglement.log`.
+The experimental hook shares the three-failure limit with `tests.sh`.
+It writes to `logs/entanglement.log`.
 
 ## Runtime logs
 
