@@ -8,7 +8,7 @@ input=$(cat)
 cd "$(jq -r .cwd <<< "$input")" || exit 2
 
 check_file() {
-  local file root py diagnostics
+  local file root py report diagnostics
   file=$(realpath -m "$1")
   cd "$(dirname "$file")" || return 1
   root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -16,13 +16,17 @@ check_file() {
   if [[ ! -f pyproject.toml ]]; then log_event "skip: no Python project"; return 0; fi
   py=$(run_check poetry env info --executable)
   [ -x "$py" ] || { echo "No Poetry env in $root. Run: poetry install" >&2; return 1; }
-  if ! run_check ruff check "$file" 1>&2; then
-    diagnostics=$(run_check ruff check --output-format json "$file" 2>/dev/null)
-    [ -n "$diagnostics" ] && jq -e 'type == "array" and length > 0 and all(.[]; .fix != null)' <<< "$diagnostics" >/dev/null 2>&1 || return 1
-    run_check ruff check --fix "$file" 1>&2
-    run_check ruff check "$file" 1>&2 || return 3
+  if ! report=$(run_check ruff check --no-fix "$file"); then
+    diagnostics=$(run_check ruff check --no-fix --output-format json "$file" 2>/dev/null)
+    if ! jq -e 'type == "array" and length > 0 and all(.[]; .fix.applicability == "safe")' \
+        <<< "$diagnostics" >/dev/null 2>&1; then
+      printf '%s\n' "$report" >&2
+      return 1
+    fi
+    run_check ruff check --quiet --fix --no-unsafe-fixes "$file" >&2 || return 1
+    run_check ruff check --quiet --no-fix "$file" >&2 || return 1
   fi
-  run_check mypy --python-executable "$py" "$file" 1>&2 || return 1
+  run_check mypy --no-error-summary --python-executable "$py" "$file" >&2 || return 1
 }
 
 # Claude Code sends tool_input.file_path; Codex sends a patch in tool_input.command
@@ -34,11 +38,8 @@ files=$(
 status=0
 while IFS= read -r file; do
   [[ "$file" == *.py ]] || continue
-  if (check_file "$file"); then
-    :
-  else
-    result=$?
-    [ "$result" -eq 3 ] && exit 1
+  if ! (check_file "$file"); then
+    printf 'Edit check failed for %s.\n' "$file" >&2
     status=2
   fi
 done <<< "$files"

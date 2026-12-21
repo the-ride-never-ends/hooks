@@ -4,7 +4,7 @@ Run Python checks for files edited with Claude Code or Codex. The Stop hook
 checks the successful edits recorded in the current turn. A read-only turn
 starts no check tools.
 
-Last Updated: 2026-12-20T16:05:48-08:00
+Last Updated: 2026-12-20T16:47:50-08:00
 
 ## Installation
 
@@ -32,7 +32,12 @@ and below it. A test can also match a fixture filename or a feature marker.
 Project pytest options still apply. If pytest selects no tests, the hook
 accepts exit code 5.
 
-`check.sh` gives feedback after each edit. Only `tests.sh` runs at Stop.
+`check.sh` checks each edited Python file. It applies Ruff fixes only if
+Ruff marks every fix for that file as safe. It reports errors that remain
+and checks the other files in the patch. An edit error does not count
+toward the Stop limit.
+
+Only `tests.sh` runs at Stop by default.
 Codex can show a final answer before the Stop checks finish.
 If a selected check fails, the Stop hook writes a reason to standard error
 and exits with code 2. Codex needs both to continue the turn.
